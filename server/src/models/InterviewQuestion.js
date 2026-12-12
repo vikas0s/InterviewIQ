@@ -13,6 +13,29 @@ const interviewQuestionSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    title: {
+      type: String,
+      trim: true,
+      maxlength: 250,
+      default: '',
+    },
+    questionType: {
+      type: String,
+      enum: ['theory', 'coding', 'sql', 'hr'],
+      default: 'theory',
+    },
+    interviewRound: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: '',
+    },
+    estimatedMinutes: {
+      type: Number,
+      min: 1,
+      max: 120,
+      default: 10,
+    },
     category: {
       type: String,
       required: true,
@@ -22,13 +45,52 @@ const interviewQuestionSchema = new mongoose.Schema(
     difficulty: {
       type: String,
       required: true,
-      enum: ['beginner', 'intermediate', 'advanced'],
+      enum: ['beginner', 'intermediate', 'advanced', 'easy', 'medium', 'hard'],
     },
     questionText: {
       type: String,
       required: [true, 'Question text is required'],
       trim: true,
-      maxlength: 3000,
+      maxlength: 5000,
+    },
+    groundingType: {
+      type: String,
+      enum: ['public_report_grounded', 'ai_generated_likely'],
+      default: 'ai_generated_likely',
+    },
+    sourceLinks: [
+      {
+        title: { type: String, default: '' },
+        url: { type: String, default: '' },
+        publishedAt: { type: String, default: '' },
+      },
+    ],
+    codingDetails: {
+      inputFormat: { type: String, default: '' },
+      outputFormat: { type: String, default: '' },
+      constraints: { type: [String], default: [] },
+      examples: [
+        {
+          input: { type: String, default: '' },
+          output: { type: String, default: '' },
+          explanation: { type: String, default: '' },
+        },
+      ],
+      testCases: [
+        {
+          input: { type: String, default: '' },
+          expectedOutput: { type: String, default: '' },
+          isSample: { type: Boolean, default: true },
+        },
+      ],
+      hints: { type: [String], default: [] },
+      starterCode: {
+        java: { type: String, default: '' },
+        python: { type: String, default: '' },
+        cpp: { type: String, default: '' },
+        javascript: { type: String, default: '' },
+        c: { type: String, default: '' },
+      },
     },
     expectedCompetency: {
       type: String,

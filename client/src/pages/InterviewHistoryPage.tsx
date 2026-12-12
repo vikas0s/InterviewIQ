@@ -122,6 +122,7 @@ export const InterviewHistoryPage: React.FC = () => {
             >
               <option value="all">All Types</option>
               <option value="technical">Technical</option>
+              <option value="coding">Live Coding</option>
               <option value="behavioral">Behavioral</option>
               <option value="hr">HR & Culture</option>
               <option value="mixed">Mixed</option>
@@ -178,11 +179,21 @@ export const InterviewHistoryPage: React.FC = () => {
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {session.company && session.company !== 'General' && (
+                        <Badge variant="default" className="text-[10px] font-bold">
+                          {session.company}
+                        </Badge>
+                      )}
                       <h4 className="font-bold text-[#172033] text-base">{session.role}</h4>
                       <Badge variant="secondary" className="capitalize text-[10px]">
                         {session.interviewType}
                       </Badge>
+                      {session.interviewRound && session.interviewRound !== 'general' && (
+                        <Badge variant="secondary" className="capitalize text-[10px]">
+                          {session.interviewRound.replace(/_/g, ' ')}
+                        </Badge>
+                      )}
                       <Badge variant="secondary" className="capitalize text-[10px]">
                         {session.difficulty}
                       </Badge>

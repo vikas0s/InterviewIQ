@@ -11,7 +11,15 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_EXPIRES_IN: z.string().default('7d'),
   GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required'),
-  GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+  GEMINI_MODEL: z.string().default('gemini-flash-lite-latest'),
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  FIREBASE_CLIENT_EMAIL: z.string().optional(),
+  FIREBASE_PRIVATE_KEY: z.string().optional(),
+  FIREBASE_SERVICE_ACCOUNT_PATH: z.string().optional(),
+  JUDGE0_API_URL: z.string().url().default('https://ce.judge0.com'),
+  JUDGE0_API_KEY: z.string().optional(),
+  TAVILY_API_KEY: z.string().optional(),
+  SERPER_API_KEY: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

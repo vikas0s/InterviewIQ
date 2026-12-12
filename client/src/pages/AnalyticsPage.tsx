@@ -20,14 +20,24 @@ import {
   Calendar,
   Layers,
   Sparkles,
+  Building2,
+  Code2,
+  Clock,
+  Target,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/common/EmptyState';
-import { formatDate } from '@/lib/utils';
-import type { ApiResponse, TrendDataPoint, CompetencyDataPoint, RolePerformanceDataPoint } from '@/types';
+import { formatDate, formatDuration } from '@/lib/utils';
+import type {
+  ApiResponse,
+  TrendDataPoint,
+  CompetencyDataPoint,
+  RolePerformanceDataPoint,
+  DetailedAnalytics,
+} from '@/types';
 
 export const AnalyticsPage: React.FC = () => {
   // 1. Trends
@@ -54,6 +64,15 @@ export const AnalyticsPage: React.FC = () => {
     queryFn: async () => {
       const res = await api.get<ApiResponse<RolePerformanceDataPoint[]>>('/analytics/roles');
       return res.data.data || [];
+    },
+  });
+
+  // 4. Detailed Company, Coding & Topic Analytics
+  const { data: detailed } = useQuery({
+    queryKey: ['analytics-detailed'],
+    queryFn: async () => {
+      const res = await api.get<ApiResponse<DetailedAnalytics>>('/analytics/detailed');
+      return res.data.data;
     },
   });
 
@@ -97,6 +116,69 @@ export const AnalyticsPage: React.FC = () => {
         />
       ) : (
         <>
+          {/* Coding, Theory & Accuracy KPI Row */}
+          {detailed && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <Card className="p-5 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#758097]">
+                  <span>Coding Accuracy</span>
+                  <Code2 className="h-4 w-4 text-[#2662F0]" />
+                </div>
+                <div className="mt-2 font-display text-2xl font-extrabold text-[#1B254B]">
+                  {detailed.codingAccuracy !== null ? `${detailed.codingAccuracy}%` : '—'}
+                </div>
+                <div className="mt-1 text-[11px] text-[#8B98B0]">
+                  {detailed.totalTestsRun > 0
+                    ? `${detailed.totalTestsPassed}/${detailed.totalTestsRun} test cases passed`
+                    : 'No coding submissions yet'}
+                </div>
+              </Card>
+
+              <Card className="p-5 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#758097]">
+                  <span>Avg Solving Time</span>
+                  <Clock className="h-4 w-4 text-[#15966A]" />
+                </div>
+                <div className="mt-2 font-display text-2xl font-extrabold text-[#1B254B]">
+                  {detailed.averageSolvingTimeSeconds
+                    ? formatDuration(detailed.averageSolvingTimeSeconds)
+                    : '—'}
+                </div>
+                <div className="mt-1 text-[11px] text-[#8B98B0]">Per question average</div>
+              </Card>
+
+              <Card className="p-5 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#758097]">
+                  <span>Theory Avg Score</span>
+                  <Brain className="h-4 w-4 text-[#2662F0]" />
+                </div>
+                <div className="mt-2 font-display text-2xl font-extrabold text-[#1B254B]">
+                  {detailed.theoryVsCoding.theoryCount > 0
+                    ? `${detailed.theoryVsCoding.theoryAverage}%`
+                    : '—'}
+                </div>
+                <div className="mt-1 text-[11px] text-[#8B98B0]">
+                  {detailed.theoryVsCoding.theoryCount} theory answers
+                </div>
+              </Card>
+
+              <Card className="p-5 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#758097]">
+                  <span>Coding Avg Score</span>
+                  <Target className="h-4 w-4 text-[#E8A23B]" />
+                </div>
+                <div className="mt-2 font-display text-2xl font-extrabold text-[#1B254B]">
+                  {detailed.theoryVsCoding.codingCount > 0
+                    ? `${detailed.theoryVsCoding.codingAverage}%`
+                    : '—'}
+                </div>
+                <div className="mt-1 text-[11px] text-[#8B98B0]">
+                  {detailed.theoryVsCoding.codingCount} coding reviews
+                </div>
+              </Card>
+            </div>
+          )}
+
           {/* Charts Row: Trend Line & Competency Bars */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Score Trend Over Time */}
@@ -276,6 +358,92 @@ export const AnalyticsPage: React.FC = () => {
               )}
             </CardContent>
           </Card>
+
+          {/* Company-Wise Progress & Topic Performance Grid */}
+          {detailed && (detailed.companyProgress.length > 0 || detailed.topicPerformance.length > 0) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              {/* Company-wise Progress */}
+              <Card className="p-6 shadow-xs">
+                <CardHeader className="p-0 pb-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-base font-bold text-[#172033]">
+                        Company-Wise Preparation Progress
+                      </CardTitle>
+                      <CardDescription className="text-xs text-[#758097]">
+                        Scores and session counts grouped by target company
+                      </CardDescription>
+                    </div>
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EDF3FF] text-[#2662F0]">
+                      <Building2 className="h-4 w-4" />
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0 space-y-3">
+                  {detailed.companyProgress.map((cp, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between rounded-xl border border-[#E7EAF1] bg-[#F8FAFC] px-4 py-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-bold text-[#172033]">{cp.company}</div>
+                        <div className="text-[#758097]">{cp.interviewCount} completed interviews</div>
+                      </div>
+                      <div className="font-display text-base font-extrabold text-[#2662F0]">
+                        {cp.averageScore}%
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {/* Strongest & Weakest Topics */}
+              <Card className="p-6 shadow-xs">
+                <CardHeader className="p-0 pb-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-base font-bold text-[#172033]">
+                        Topic-Wise Strengths & Weaknesses
+                      </CardTitle>
+                      <CardDescription className="text-xs text-[#758097]">
+                        Performance breakdown by technical & behavioral topic
+                      </CardDescription>
+                    </div>
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF7F2] text-[#15966A]">
+                      <CheckCircle2 className="h-4 w-4" />
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+                      <div className="text-[11px] font-bold uppercase text-emerald-800 mb-2">
+                        Strongest Topics
+                      </div>
+                      {detailed.strongestTopics.map((t, i) => (
+                        <div key={i} className="flex justify-between text-xs py-1">
+                          <span className="font-semibold text-emerald-950 truncate pr-2">{t.topic}</span>
+                          <strong className="text-emerald-700">{t.averageScore}%</strong>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
+                      <div className="text-[11px] font-bold uppercase text-amber-800 mb-2">
+                        Focus / Weakest Topics
+                      </div>
+                      {detailed.weakestTopics.map((t, i) => (
+                        <div key={i} className="flex justify-between text-xs py-1">
+                          <span className="font-semibold text-amber-950 truncate pr-2">{t.topic}</span>
+                          <strong className="text-amber-700">{t.averageScore}%</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
         </>
       )}
     </div>

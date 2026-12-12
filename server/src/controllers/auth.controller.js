@@ -14,6 +14,12 @@ export const login = asyncHandler(async (req, res) => {
   ApiResponse.success(user, 'Logged in successfully').send(res);
 });
 
+export const firebaseAuth = asyncHandler(async (req, res) => {
+  const { user, token, cookieOptions } = await authService.firebaseAuth(req.validatedBody);
+  res.cookie('token', token, cookieOptions);
+  ApiResponse.success(user, 'Authenticated successfully with verified Gmail').send(res);
+});
+
 export const logout = asyncHandler(async (req, res) => {
   res.clearCookie('token', authService.getClearCookieOptions());
   ApiResponse.success(null, 'Logged out successfully').send(res);

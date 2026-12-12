@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const gmailRegex = /^[a-zA-Z0-9._%+-]+@(gmail\.com|googlemail\.com)$/i;
+
 export const registerSchema = z.object({
   name: z
     .string()
@@ -9,6 +11,7 @@ export const registerSchema = z.object({
   email: z
     .string()
     .email('Please provide a valid email')
+    .regex(gmailRegex, 'Only Gmail accounts (@gmail.com) are allowed to create an account')
     .max(254)
     .trim()
     .toLowerCase(),
@@ -19,6 +22,11 @@ export const registerSchema = z.object({
     .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
     .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
     .regex(/[0-9]/, 'Password must contain at least one number'),
+});
+
+export const firebaseAuthSchema = z.object({
+  idToken: z.string().min(1, 'Firebase ID token is required'),
+  name: z.string().max(100).optional(),
 });
 
 export const loginSchema = z.object({

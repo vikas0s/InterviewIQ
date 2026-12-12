@@ -1,35 +1,57 @@
 import getModel from '../config/gemini.js';
+import env from '../config/env.js';
 import logger from '../utils/logger.js';
 
-const MAX_RETRIES = 3;
-const BASE_DELAY_MS = 1000;
-const REQUEST_TIMEOUT_MS = 30000;
+const REQUEST_TIMEOUT_MS = 15000;
+
+const getModelCandidates = () => {
+  const candidates = [
+    env.GEMINI_MODEL,
+    'gemini-flash-lite-latest',
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-flash-latest',
+    'gemini-3.8-flash',
+  ];
+  return [...new Set(candidates.filter(Boolean))];
+};
 
 /**
- * Call Gemini with retry logic and timeout.
+ * Call Gemini with fast failover across models and per-request timeout.
  * @param {string} prompt - The prompt to send
  * @param {string} systemInstruction - System-level instruction
  * @param {Object} options - Additional options
  * @returns {string} The text response
  */
 async function callGemini(prompt, systemInstruction = '', options = {}) {
-  const model = getModel();
+  const modelCandidates = getModelCandidates();
   let lastError;
 
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+  const generationConfig = {
+    temperature: options.temperature ?? 0.7,
+    maxOutputTokens: options.maxOutputTokens || 8192,
+    responseMimeType: options.json ? 'application/json' : 'text/plain',
+  };
+
+  const contents = [{ role: 'user', parts: [{ text: prompt }] }];
+
+  const requestOptions = {};
+  if (systemInstruction) {
+    requestOptions.systemInstruction = { parts: [{ text: systemInstruction }] };
+  }
+
+  for (let i = 0; i < modelCandidates.length; i++) {
+    const modelName = modelCandidates[i];
+    const model = getModel(modelName);
+    let timeoutId;
+
     try {
-      const generationConfig = {
-        temperature: options.temperature || 0.7,
-        maxOutputTokens: options.maxOutputTokens || 8192,
-        responseMimeType: options.json ? 'application/json' : 'text/plain',
-      };
-
-      const contents = [{ role: 'user', parts: [{ text: prompt }] }];
-
-      const requestOptions = {};
-      if (systemInstruction) {
-        requestOptions.systemInstruction = { parts: [{ text: systemInstruction }] };
-      }
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error(`Request timed out on ${modelName}`)),
+          REQUEST_TIMEOUT_MS
+        );
+      });
 
       const result = await Promise.race([
         model.generateContent({
@@ -37,39 +59,47 @@ async function callGemini(prompt, systemInstruction = '', options = {}) {
           generationConfig,
           ...requestOptions,
         }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Request timed out')), REQUEST_TIMEOUT_MS)
-        ),
+        timeoutPromise,
       ]);
+
+      clearTimeout(timeoutId);
 
       const response = result.response;
       const text = response.text();
 
       if (!text || text.trim().length === 0) {
-        throw new Error('Empty response from Gemini');
+        throw new Error(`Empty response from ${modelName}`);
+      }
+
+      if (i > 0) {
+        logger.info(`Gemini succeeded using fallback model: ${modelName}`);
       }
 
       return text;
     } catch (error) {
+      clearTimeout(timeoutId);
       lastError = error;
-      const isRetryable =
-        error.message?.includes('429') ||
-        error.message?.includes('503') ||
-        error.message?.includes('timed out') ||
-        error.message?.includes('RESOURCE_EXHAUSTED');
 
-      if (isRetryable && attempt < MAX_RETRIES) {
-        const delay = BASE_DELAY_MS * Math.pow(2, attempt - 1);
-        logger.warn(`Gemini retry ${attempt}/${MAX_RETRIES} after ${delay}ms`, {
-          error: error.message,
+      const msg = error.message || '';
+      const isFailoverError =
+        msg.includes('503') ||
+        msg.includes('429') ||
+        msg.includes('404') ||
+        msg.includes('timed out') ||
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('Empty response') ||
+        msg.includes('high demand');
+
+      if (isFailoverError && i < modelCandidates.length - 1) {
+        logger.warn(`Gemini model ${modelName} unavailable/slow, failing over to next model`, {
+          error: msg.slice(0, 160),
         });
-        await new Promise((resolve) => setTimeout(resolve, delay));
         continue;
       }
 
       logger.error('Gemini API call failed', {
-        attempt,
-        error: error.message,
+        model: modelName,
+        error: msg,
       });
       throw error;
     }

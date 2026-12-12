@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import env from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
+import { verifyFirebaseIdToken, isGmailAddress } from '../config/firebaseAdmin.js';
 
 const generateToken = (userId) => {
   return jwt.sign({ userId }, env.JWT_SECRET, {
@@ -21,6 +22,10 @@ const getCookieOptions = () => {
 };
 
 const register = async ({ name, email, password }) => {
+  if (!isGmailAddress(email)) {
+    throw ApiError.badRequest('Only Gmail accounts (@gmail.com) are allowed to create an account');
+  }
+
   const existingUser = await User.findOne({ email });
   if (existingUser) {
     throw ApiError.conflict('An account with this email already exists');
@@ -30,7 +35,49 @@ const register = async ({ name, email, password }) => {
     name,
     email,
     passwordHash: password, // Pre-save hook will hash it
+    isEmailVerified: false,
   });
+
+  const token = generateToken(user._id);
+  const userData = user.toJSON();
+
+  return { user: userData, token, cookieOptions: getCookieOptions() };
+};
+
+const firebaseAuth = async ({ idToken, name: customName }) => {
+  const verified = await verifyFirebaseIdToken(idToken);
+  const { email, uid, name, picture } = verified;
+
+  let user = await User.findOne({ email });
+
+  if (!user) {
+    // Brand new user registration via verified Gmail
+    user = await User.create({
+      name: customName?.trim() || name || email.split('@')[0],
+      email,
+      firebaseUid: uid,
+      isEmailVerified: true,
+      avatarUrl: picture || '',
+    });
+  } else {
+    // Existing user logging in with verified Gmail
+    let updated = false;
+    if (!user.firebaseUid) {
+      user.firebaseUid = uid;
+      updated = true;
+    }
+    if (!user.isEmailVerified) {
+      user.isEmailVerified = true;
+      updated = true;
+    }
+    if (picture && !user.avatarUrl) {
+      user.avatarUrl = picture;
+      updated = true;
+    }
+    if (updated) {
+      await user.save();
+    }
+  }
 
   const token = generateToken(user._id);
   const userData = user.toJSON();
@@ -85,6 +132,7 @@ const getClearCookieOptions = () => {
 export default {
   register,
   login,
+  firebaseAuth,
   changePassword,
   generateToken,
   getCookieOptions,

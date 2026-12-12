@@ -8,12 +8,13 @@ export const createInterview = asyncHandler(async (req, res) => {
 });
 
 export const getInterviews = asyncHandler(async (req, res) => {
-  const { page, limit, status, role, interviewType, sort } = req.query;
+  const { page, limit, status, role, company, interviewType, sort } = req.query;
   const result = await interviewService.getInterviewHistory(req.user._id, {
     page: page || 1,
     limit: limit || 10,
     status,
     role,
+    company,
     interviewType,
     sort: sort || '-createdAt',
   });
@@ -33,6 +34,21 @@ export const startInterview = asyncHandler(async (req, res) => {
 export const submitAnswer = asyncHandler(async (req, res) => {
   const result = await interviewService.submitAnswer(req.params.id, req.user._id, req.validatedBody);
   ApiResponse.success(result, 'Answer submitted and evaluated').send(res);
+});
+
+export const runCode = asyncHandler(async (req, res) => {
+  const result = await interviewService.runCode(req.params.id, req.user._id, req.validatedBody);
+  ApiResponse.success(result, 'Code executed in sandbox').send(res);
+});
+
+export const submitCode = asyncHandler(async (req, res) => {
+  const result = await interviewService.submitCode(req.params.id, req.user._id, req.validatedBody);
+  ApiResponse.success(result, 'Code executed and reviewed by AI').send(res);
+});
+
+export const submitFollowUp = asyncHandler(async (req, res) => {
+  const result = await interviewService.submitFollowUpReply(req.params.id, req.user._id, req.validatedBody);
+  ApiResponse.success(result, 'Follow-up response evaluated').send(res);
 });
 
 export const getNextQuestion = asyncHandler(async (req, res) => {

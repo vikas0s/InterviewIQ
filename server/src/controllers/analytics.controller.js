@@ -22,3 +22,8 @@ export const getRolePerformance = asyncHandler(async (req, res) => {
   const data = await analyticsService.getRolePerformance(req.user._id);
   ApiResponse.success(data, 'Role performance retrieved').send(res);
 });
+
+export const getDetailed = asyncHandler(async (req, res) => {
+  const data = await analyticsService.getDetailedAnalytics(req.user._id);
+  ApiResponse.success(data, 'Detailed analytics retrieved').send(res);
+});

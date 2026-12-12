@@ -10,5 +10,6 @@ router.get('/overview', analyticsController.getOverview);
 router.get('/trends', analyticsController.getTrends);
 router.get('/competencies', analyticsController.getCompetencies);
 router.get('/roles', analyticsController.getRolePerformance);
+router.get('/detailed', analyticsController.getDetailed);
 
 export default router;

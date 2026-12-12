@@ -227,4 +227,211 @@ Provide a JSON response:
   }
 }
 
-export default { evaluateAnswer, generateInterviewSummary };
+const CODE_REVIEW_SYSTEM_INSTRUCTION = `You are a Principal Software Engineer conducting a live technical coding interview review.
+Rules:
+- Base your correctness assessment strictly on the actual sandboxed test case execution results provided.
+- NEVER claim the code passed all tests if passedCount < totalCount or if there are compilation/runtime errors.
+- Analyze algorithm logic, time complexity (Big-O), space complexity (Big-O), readability, naming, modularity, edge cases (empty input, duplicates, negative numbers, overflow, large inputs), and interview readiness.
+- Always respond with valid JSON matching the exact schema requested.`;
+
+const clampScore = (val) => {
+  const num = Number(val);
+  return isNaN(num) ? 0 : Math.max(0, Math.min(100, Math.round(num)));
+};
+
+/**
+ * Analyze submitted code alongside actual Judge0 test case execution results using Gemini.
+ */
+async function evaluateCodeSubmission({
+  question,
+  code,
+  language,
+  executionResults,
+  role,
+  company = 'General',
+  experienceLevel,
+}) {
+  const testResultsSummary = (executionResults.testCaseResults || [])
+    .map(
+      (tc) =>
+        `Case ${tc.index + 1}: ${tc.status} | Passed: ${tc.passed} | Time: ${tc.timeMs}ms | Memory: ${tc.memoryKb}KB${
+          tc.stderr ? ` | Stderr: ${tc.stderr.slice(0, 200)}` : ''
+        }${tc.compileOutput ? ` | CompileError: ${tc.compileOutput.slice(0, 200)}` : ''}`
+    )
+    .join('\n');
+
+  const prompt = `Review this candidate's live coding interview submission.
+
+INTERVIEW CONTEXT:
+- Company: ${company}
+- Role: ${role}
+- Experience Level: ${experienceLevel}
+- Problem Title: ${question.title || question.category}
+- Problem Statement:
+${question.questionText}
+${question.codingDetails?.constraints?.length ? `\nConstraints:\n${question.codingDetails.constraints.join('\n')}` : ''}
+
+PROGRAMMING LANGUAGE: ${language}
+
+SUBMITTED CODE:
+\`\`\`${language}
+${code}
+\`\`\`
+
+ACTUAL SANDBOXED EXECUTION RESULTS (DETERMINISTIC TRUTH):
+- Passed Test Cases: ${executionResults.passedCount} / ${executionResults.totalCount}
+- All Passed: ${executionResults.allPassed}
+- Average Runtime: ${executionResults.averageTimeMs} ms
+- Peak Memory: ${executionResults.maxMemoryKb} KB
+${executionResults.compilationError ? `- Compilation Error: ${executionResults.compilationError}` : ''}
+${executionResults.runtimeError ? `- Runtime Error: ${executionResults.runtimeError}` : ''}
+- Per-Test Details:
+${testResultsSummary}
+
+IMPORTANT:
+If All Passed is false or there is a compilation/runtime error, correctnessScore MUST accurately reflect the failure (e.g. 0-30 if compilation fails or 0 tests pass; proportional if partial tests pass). Do NOT say all tests passed unless All Passed is true.
+
+Respond with this exact JSON structure:
+{
+  "overallScore": <0-100>,
+  "correctnessScore": <0-100>,
+  "efficiencyScore": <0-100>,
+  "codeQualityScore": <0-100>,
+  "problemSolvingScore": <0-100>,
+  "timeComplexity": "e.g. O(n)",
+  "spaceComplexity": "e.g. O(n)",
+  "strengths": ["Specific strength 1", "Specific strength 2"],
+  "weaknesses": ["Specific weakness 1"],
+  "bugsAndEdgeCases": ["Bug or missing edge case 1"],
+  "improvementSuggestions": ["Actionable improvement 1"],
+  "optimizedApproach": "Clear explanation of optimal approach and why",
+  "improvedCode": "Optional clean improved code snippet if helpful, else empty string",
+  "interviewerFeedback": "2-3 sentence hiring-bar assessment (would this pass the coding round at this company?)",
+  "followUpQuestion": "One sharp technical follow-up question about approach, complexity, or edge case"
+}`;
+
+  const responseText = await callGemini(prompt, CODE_REVIEW_SYSTEM_INSTRUCTION, {
+    json: true,
+    temperature: 0.3,
+  });
+
+  const parsed = parseGeminiJSON(responseText);
+
+  // Enforce execution truth cap on correctnessScore
+  let correctnessScore = clampScore(parsed.correctnessScore);
+  if (!executionResults.allPassed) {
+    const passRatio =
+      executionResults.totalCount > 0
+        ? Math.round((executionResults.passedCount / executionResults.totalCount) * 100)
+        : 0;
+    correctnessScore = Math.min(correctnessScore, Math.max(passRatio, 25));
+  }
+
+  const efficiencyScore = clampScore(parsed.efficiencyScore);
+  const codeQualityScore = clampScore(parsed.codeQualityScore);
+  const problemSolvingScore = clampScore(parsed.problemSolvingScore);
+
+  const computedOverall = Math.round(
+    correctnessScore * 0.4 +
+      efficiencyScore * 0.25 +
+      problemSolvingScore * 0.2 +
+      codeQualityScore * 0.15
+  );
+
+  const codeReview = {
+    overallScore: computedOverall,
+    correctnessScore,
+    efficiencyScore,
+    codeQualityScore,
+    problemSolvingScore,
+    timeComplexity: typeof parsed.timeComplexity === 'string' ? parsed.timeComplexity.trim() : 'N/A',
+    spaceComplexity: typeof parsed.spaceComplexity === 'string' ? parsed.spaceComplexity.trim() : 'N/A',
+    strengths: Array.isArray(parsed.strengths) ? parsed.strengths.filter((s) => typeof s === 'string') : [],
+    weaknesses: Array.isArray(parsed.weaknesses) ? parsed.weaknesses.filter((s) => typeof s === 'string') : [],
+    bugsAndEdgeCases: Array.isArray(parsed.bugsAndEdgeCases)
+      ? parsed.bugsAndEdgeCases.filter((s) => typeof s === 'string')
+      : [],
+    improvementSuggestions: Array.isArray(parsed.improvementSuggestions)
+      ? parsed.improvementSuggestions.filter((s) => typeof s === 'string')
+      : [],
+    optimizedApproach: typeof parsed.optimizedApproach === 'string' ? parsed.optimizedApproach.trim() : '',
+    improvedCode: typeof parsed.improvedCode === 'string' ? parsed.improvedCode : '',
+    interviewerFeedback: typeof parsed.interviewerFeedback === 'string' ? parsed.interviewerFeedback.trim() : '',
+  };
+
+  const followUpQuestion =
+    typeof parsed.followUpQuestion === 'string' && parsed.followUpQuestion.trim()
+      ? parsed.followUpQuestion.trim()
+      : 'Why did you choose this approach, and how would you handle very large inputs or edge cases?';
+
+  return {
+    codeReview,
+    followUpQuestion,
+    weightedScore: computedOverall,
+    scores: {
+      technicalCorrectness: correctnessScore,
+      technicalDepth: efficiencyScore,
+      relevance: correctnessScore,
+      problemSolving: problemSolvingScore,
+      communicationClarity: codeQualityScore,
+      answerStructure: codeQualityScore,
+    },
+  };
+}
+
+/**
+ * Evaluate a candidate's reply to an AI technical interviewer follow-up question.
+ */
+async function evaluateFollowUpReply({
+  questionText,
+  originalResponse,
+  followUpQuestion,
+  userReply,
+  role,
+  company = 'General',
+  difficulty,
+}) {
+  const prompt = `You are conducting a live technical interview for ${company} (${role}, difficulty: ${difficulty}).
+
+ORIGINAL QUESTION:
+${questionText}
+
+CANDIDATE'S ORIGINAL ANSWER / CODE:
+${(originalResponse || '').slice(0, 2500)}
+
+YOUR FOLLOW-UP QUESTION:
+${followUpQuestion}
+
+CANDIDATE'S REPLY TO FOLLOW-UP:
+${userReply}
+
+Evaluate their follow-up reasoning concisely. Respond with JSON:
+{
+  "aiResponse": "2-3 sentence constructive interviewer response evaluating their reasoning, complexity explanation, or edge-case handling",
+  "followUpScore": <0-100>,
+  "nextFollowUp": "Optional short probing question if another angle needs clarity, or empty string if satisfied",
+  "difficultyRecommendation": "easier" | "maintain" | "harder"
+}`;
+
+  const responseText = await callGemini(prompt, EVALUATION_SYSTEM_INSTRUCTION, {
+    json: true,
+    temperature: 0.4,
+  });
+
+  const parsed = parseGeminiJSON(responseText);
+  return {
+    aiResponse: typeof parsed.aiResponse === 'string' ? parsed.aiResponse.trim() : 'Thank you for clarifying your approach.',
+    followUpScore: clampScore(parsed.followUpScore),
+    nextFollowUp: typeof parsed.nextFollowUp === 'string' ? parsed.nextFollowUp.trim() : '',
+    difficultyRecommendation: ['easier', 'maintain', 'harder'].includes(parsed.difficultyRecommendation)
+      ? parsed.difficultyRecommendation
+      : 'maintain',
+  };
+}
+
+export default {
+  evaluateAnswer,
+  generateInterviewSummary,
+  evaluateCodeSubmission,
+  evaluateFollowUpReply,
+};

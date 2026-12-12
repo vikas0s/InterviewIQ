@@ -109,10 +109,17 @@ export const InterviewResultsPage: React.FC = () => {
             <span>AI Evaluation Report</span>
           </div>
           <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1B254B]">
+            {session.company && session.company !== 'General' ? `${session.company} · ` : ''}
             {session.role} Interview Results
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#8B98B0]">
             <span className="capitalize">{session.interviewType} Mock</span>
+            {session.interviewRound && session.interviewRound !== 'general' && (
+              <>
+                <span>&bull;</span>
+                <span className="capitalize">{session.interviewRound.replace(/_/g, ' ')}</span>
+              </>
+            )}
             <span>&bull;</span>
             <span className="capitalize">{session.difficulty}</span>
             <span>&bull;</span>
@@ -296,15 +303,72 @@ export const InterviewResultsPage: React.FC = () => {
               {/* Accordion Content */}
               {isExpanded && evalItem && (
                 <div className="border-t border-[#E7EAF1] bg-[#F7F8FC]/50 p-6 space-y-6 animate-in fade-in-50">
-                  {/* Candidate Answer */}
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#4B5565]">
-                      Your Answer
-                    </span>
-                    <p className="mt-2 rounded-xl border border-[#E7EAF1] bg-white p-4 text-xs text-[#4B5565] leading-relaxed font-mono whitespace-pre-wrap">
-                      {evalItem.answerText}
-                    </p>
-                  </div>
+                  {/* Coding Submission: Submitted Code & Sandboxed Execution Results */}
+                  {evalItem.submissionType === 'coding' ? (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-[#4B5565]">
+                            Submitted Code ({evalItem.programmingLanguage})
+                          </span>
+                          {evalItem.executionResults && (
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                evalItem.executionResults.allPassed
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              Judge0 Tests: {evalItem.executionResults.passedCount}/
+                              {evalItem.executionResults.totalCount} Passed
+                            </span>
+                          )}
+                        </div>
+                        <pre className="rounded-xl bg-[#0F172A] text-slate-100 p-4 text-xs font-mono overflow-x-auto">
+                          {evalItem.submittedCode}
+                        </pre>
+                      </div>
+
+                      {evalItem.codeReview && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div className="rounded-xl border border-[#E7EAF1] bg-white p-3 text-center">
+                            <div className="text-[10px] text-[#758097]">Correctness</div>
+                            <div className="text-sm font-bold text-[#172033]">
+                              {evalItem.codeReview.correctnessScore}%
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-[#E7EAF1] bg-white p-3 text-center">
+                            <div className="text-[10px] text-[#758097]">Efficiency</div>
+                            <div className="text-sm font-bold text-[#172033]">
+                              {evalItem.codeReview.efficiencyScore}%
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-[#E7EAF1] bg-white p-3 text-center">
+                            <div className="text-[10px] text-[#758097]">Time Complexity</div>
+                            <div className="text-xs font-mono font-bold text-[#2662F0]">
+                              {evalItem.codeReview.timeComplexity}
+                            </div>
+                          </div>
+                          <div className="rounded-xl border border-[#E7EAF1] bg-white p-3 text-center">
+                            <div className="text-[10px] text-[#758097]">Space Complexity</div>
+                            <div className="text-xs font-mono font-bold text-[#2662F0]">
+                              {evalItem.codeReview.spaceComplexity}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    /* Candidate Answer */
+                    <div>
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#4B5565]">
+                        Your Answer
+                      </span>
+                      <p className="mt-2 rounded-xl border border-[#E7EAF1] bg-white p-4 text-xs text-[#4B5565] leading-relaxed font-mono whitespace-pre-wrap">
+                        {evalItem.answerText}
+                      </p>
+                    </div>
+                  )}
 
                   {/* AI Feedback */}
                   <div>
